@@ -1,5 +1,6 @@
 """웹 서버: 화면과 API."""
 import base64
+import collections
 import hmac
 import io
 import os
@@ -10,7 +11,7 @@ import time
 from urllib.parse import urlsplit
 
 import cv2
-from flask import Flask, jsonify, redirect, request, send_file, session
+from flask import Flask, g, jsonify, redirect, request, send_file, session
 
 from . import config as cfgmod
 from . import db, export, gemini, grading, keypdf, names, structure
@@ -48,6 +49,14 @@ def create_app():
     app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
     app.config["JSON_AS_ASCII"] = False
     st = {"reader": None, "form": None, "lock": threading.Lock(), "fails": {}, "ai_queue": queue.Queue()}
+    # 다른 기기의 화면이 바로 따라오게 하는 변경 알림. rev는 기록이 바뀔 때마다 1씩 늘고, boot는 프로그램을 켤 때마다 바뀐다.
+    live = {"rev": 0, "boot": f"{time.time():.3f}", "log": collections.deque(maxlen=300), "cond": threading.Condition()}
+
+    def touch(who=""):
+        with live["cond"]:
+            live["rev"] += 1
+            live["log"].append((live["rev"], who))
+            live["cond"].notify_all()
 
     # ---------- 공통 ----------
     def err(msg, code=400, **extra):
@@ -127,6 +136,7 @@ def create_app():
 
     @app.before_request
     def guard():
+        g.rev = live["rev"]  # 이 요청이 읽기 시작할 때의 번호. 읽는 사이 바뀐 것을 놓치지 않게 낮은 쪽으로 알려 준다
         # 다른 웹사이트가 브라우저를 거쳐 이 프로그램에 접근하는 것을 막는다
         origin = request.headers.get("Origin")
         if (origin and urlsplit(origin).netloc != request.host) or (
@@ -139,6 +149,41 @@ def create_app():
         if request.path.startswith(("/api/", "/img/")):
             return err("접속 번호를 먼저 입력하세요.", 401)
         return redirect("/login")
+
+    @app.after_request
+    def note_change(resp):
+        path = request.path
+        if path.startswith("/api/"):
+            quiet = path in ("/api/login", "/api/gemini/test") or path.endswith("/key-photo")  # 기록을 바꾸지 않는 요청
+            if request.method in ("POST", "PUT", "DELETE") and resp.status_code < 400 and not quiet:
+                touch(request.headers.get("X-Client", ""))
+            resp.headers["X-Rev"] = str(g.get("rev", live["rev"]))
+            resp.headers["Cache-Control"] = "no-store"
+        elif path == "/" or path.startswith("/static/"):
+            resp.headers["Cache-Control"] = "no-cache"  # 새 판으로 바꾼 뒤 옛 화면 파일이 남지 않게 매번 확인
+        return resp
+
+    @app.get("/api/live")
+    def live_wait():
+        """기록이 바뀔 때까지(최대 wait초) 기다렸다가 알려 준다. others: 이 기기 말고 다른 곳에서 바꾼 것이 있는가."""
+        since = request.args.get("since", type=int)
+        wait = min(25.0, max(0.0, request.args.get("wait", 0.0, type=float)))
+        me = request.headers.get("X-Client", "")
+        end = time.monotonic() + wait
+        with live["cond"]:
+            while since is not None and since == live["rev"]:
+                left = end - time.monotonic()
+                if left <= 0:
+                    break
+                live["cond"].wait(left)
+            rev, log = live["rev"], list(live["log"])
+        if since is None or since == rev:
+            others = False
+        elif since > rev or (log and since < log[0][0] - 1):  # 프로그램이 다시 켜졌거나 너무 오래 전
+            others = True
+        else:
+            others = any(n > since and who != me for n, who in log)
+        return jsonify(rev=rev, boot=live["boot"], others=others)
 
     @app.get("/login")
     def login_page():
@@ -449,6 +494,7 @@ def create_app():
                     with con:
                         con.execute("UPDATE sheets SET ai_answers=?, info=? WHERE id=?",
                                     (db.dumps(answers) if answers else None, db.dumps(info), sheet_id))
+                    touch()
             finally:
                 con.close()
             time.sleep(1.0)  # 무료 한도(분당 요청 수)를 넘지 않게 천천히

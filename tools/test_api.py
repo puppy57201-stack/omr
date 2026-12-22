@@ -3,6 +3,7 @@
 실행: python tools/test_api.py
 """
 import io
+import time
 import os
 import sys
 import tempfile
@@ -52,6 +53,22 @@ def main():
     check(phone.post("/api/login", json={"pin": pin}, environ_base=P).status_code == 200, "맞는 번호 통과")
     check(phone.get("/api/state", environ_base=P).status_code == 200, "로그인 후 휴대폰 접근 가능")
     check(phone.put("/api/settings", json={"pin": "1111"}, environ_base=P).status_code == 403, "휴대폰에서는 설정 변경 불가")
+
+    # 다른 기기와 맞추기: 기록이 바뀌면 번호가 늘고, 누가 바꿨는지 가려서 알려 준다
+    live = lambda cl, q="": c.get("/api/live" + q, environ_base=L, headers={"X-Client": cl}).get_json()  # noqa: E731
+    r0 = live("pc")["rev"]
+    check(c.get("/api/live", environ_base={"REMOTE_ADDR": "192.168.0.51"}).status_code == 401, "변경 알림도 번호 없이는 접근 불가")
+    c.get("/api/state", environ_base=L)
+    check(live("pc")["rev"] == r0, "읽기만 해서는 변경 번호가 늘지 않음")
+    sid0 = c.post("/api/students", json={"name": "임시"}, environ_base=L, headers={"X-Client": "pc"}).get_json()["id"]
+    check(live("pc", f"?since={r0}") == {"rev": r0 + 1, "boot": live("pc")["boot"], "others": False}, "내가 바꾼 것은 나에게 '다른 기기 변경'으로 오지 않음")
+    check(live("phone", f"?since={r0}")["others"] is True, "다른 기기에는 변경으로 알려 줌")
+    check(c.post("/api/students", json={"name": ""}, environ_base=L).status_code == 400 and live("pc")["rev"] == r0 + 1, "실패한 요청은 변경으로 치지 않음")
+    c.delete(f"/api/students/{sid0}", environ_base=L, headers={"X-Client": "phone"})
+    check(live("pc", f"?since={r0 + 1}")["others"] is True and live("pc", "?since=99999")["others"] is True, "다른 기기의 변경과 프로그램 재시작을 알아챔")
+    t0 = time.time()
+    check(live("pc", f"?since={r0 + 2}&wait=0.6")["others"] is False and 0.5 < time.time() - t0 < 3, "바뀐 것이 없으면 기다렸다가 '변경 없음'으로 답함")
+    check(c.get("/api/state", environ_base=L).headers.get("X-Rev") == str(r0 + 2), "응답에 기록 번호를 실어 보냄")
 
     # 학생, 회차, 정답
     names = ["가은", "나연", "다현", "라희"]

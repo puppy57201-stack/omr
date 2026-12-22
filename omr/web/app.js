@@ -1,12 +1,13 @@
 /* 화면 로직. charts.js의 h(), s(), 차트 함수를 쓴다. */
 const CIRC = ['①', '②', '③', '④', '⑤'];
-const S = {state: null, keyDraft: null, flaggedOnly: true};
-const main = document.getElementById('main');
+const S = {state: null, keyDraft: null, flaggedOnly: true, typed: false};
+const CLIENT = Math.random().toString(36).slice(2) + Date.now().toString(36); // 이 화면(기기)의 표시. 내가 바꾼 것과 남이 바꾼 것을 가린다
+let main = document.getElementById('main'); // 저절로 다시 그릴 때는 잠깐 화면 밖의 판으로 바뀐다(softRender)
 let lastHash = null;
 function put(el, ...kids) { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false)); }
 
 async function api(method, url, body) {
-  const opts = {method, headers: {}};
+  const opts = {method, headers: {'X-Client': CLIENT}};
   if (body instanceof FormData) opts.body = body;
   else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const r = await fetch(url, opts);
@@ -17,6 +18,8 @@ async function api(method, url, body) {
     e.status = r.status; e.data = data;
     throw e;
   }
+  if (method !== 'GET') S.typed = false; // 방금 저장했으니 적다 만 내용이 없다
+  else if (url === '/api/state' && r.headers.get('X-Rev')) Live.seen = Number(r.headers.get('X-Rev'));
   return data;
 }
 
@@ -60,21 +63,73 @@ function phoneHint() {
   return h('p', {class: 'muted small no-print', style: 'margin:0'}, '폰으로 찍을 때는 PC로 옮기지 않아도 됩니다. 같은 와이파이의 폰에서 ',
     a.urls.map((u, i) => [i ? ' 또는 ' : '', h('code', {}, u)]), ' 를 열고(접속 번호 ', h('code', {}, a.pin), ') 이 회차에서 촬영하면 이 화면에 나타납니다.');
 }
-/* 다른 기기(폰)에서 바꾼 것을 가져온다. el이 화면에서 사라지면 멈춘다 */
-function poll(el, fn) {
-  const timer = setInterval(async () => {
-    if (!el.isConnected) { clearInterval(timer); return; }
-    if (!document.hidden) { try { await fn(); } catch (e) { /* 다음 번에 다시 */ } }
-  }, 4000);
+/* ---------------- 다른 기기와 맞추기 ----------------
+   서버에 "바뀌면 알려 달라"고 물어 놓고 기다린다(/api/live). 다른 기기가 무언가 저장하면 곧바로 답이 와서 지금 화면을 다시 그린다.
+   적고 있거나 끌고 있는 중에는 건드리지 않고, 끝난 뒤에 반영한다. */
+const Live = {seen: 0, rev: null, boot: null, subs: new Set(), fails: 0, stale: false, hold: null, pointer: false, told: false};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const typingNow = () => { const a = document.activeElement; return Boolean(a && a.matches && a.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button])')); };
+const safeToRender = () => !keyDirty() && !S.typed && !Live.pointer && !typingNow() && !(Live.hold && Live.hold());
+/* 화면의 한 부분만 따로 맞추고 싶을 때. el이 화면에서 사라지면 멈춘다. 등록한 것이 없으면 화면 전체를 다시 그린다 */
+function onRemote(el, fn) { Live.subs.add({el, fn}); }
+async function softRender() {
+  if (!safeToRender()) { Live.stale = true; return; }
+  const shown = main, hash = location.hash, y = window.scrollY;
+  const open = [...shown.querySelectorAll('details')].map((d) => d.open);
+  const draft = shown.cloneNode(false);
+  main = draft; // 화면 밖에서 다 그린 뒤 한 번에 바꿔 끼운다(깜빡임과 스크롤 튐을 막는다)
+  try { await render(); } finally { main = shown; }
+  if (location.hash !== hash) { await render(); return; } // 그리는 사이 다른 화면으로 옮겼다
+  const now = draft.querySelectorAll('details');
+  if (now.length === open.length) now.forEach((d, i) => { d.open = open[i]; });
+  shown.replaceChildren(...draft.childNodes);
+  window.scrollTo(0, y);
 }
+async function remoteChanged() {
+  while (Live.pointer || document.hidden) await sleep(300);
+  Live.stale = false;
+  const subs = [...Live.subs].filter((x) => x.el.isConnected);
+  Live.subs = new Set(subs);
+  if (!subs.length) { await softRender(); return; }
+  for (const x of subs) { try { await x.fn(); } catch (e) { /* 다음 알림 때 다시 */ } }
+}
+function setOffline(off) { const el = document.getElementById('offline'); if (el) el.hidden = !off; }
+async function liveLoop() {
+  for (;;) {
+    if (document.hidden) { await new Promise((r) => document.addEventListener('visibilitychange', r, {once: true})); continue; }
+    try {
+      const r = await fetch('/api/live?wait=20' + (Live.rev == null ? '' : '&since=' + Live.rev), {headers: {'X-Client': CLIENT}, cache: 'no-store'});
+      if (r.status === 401) { location.href = '/login'; return; }
+      if (!r.ok) throw new Error('live');
+      const d = await r.json();
+      const back = Live.fails >= 2;
+      Live.fails = 0; setOffline(false);
+      if (Live.boot && d.boot !== Live.boot) { // 프로그램이 다시 켜졌다(새 판일 수 있다)
+        if (safeToRender()) { location.reload(); return; }
+        if (!Live.told) { Live.told = true; toast('프로그램이 다시 켜졌습니다. 하던 것을 저장한 뒤 새로고침해 주세요.', true); }
+      }
+      Live.boot = d.boot; Live.rev = d.rev;
+      if ((d.others || back) && d.rev !== Live.seen) await remoteChanged();
+    } catch (e) {
+      Live.fails += 1;
+      if (Live.fails >= 2) setOffline(true);
+      await sleep(Live.fails < 5 ? 1500 : 4000);
+    }
+  }
+}
+window.addEventListener('pointerdown', () => { Live.pointer = true; }, true);
+['pointerup', 'pointercancel', 'blur'].forEach((ev) => window.addEventListener(ev, () => { Live.pointer = false; }, true));
+document.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=file])')) S.typed = true; }, true);
+setInterval(() => { if (Live.stale && !document.hidden && safeToRender()) remoteChanged(); }, 1500); // 미뤄 둔 것을 손이 비면 반영
 const keyDirty = () => S.keyDraft && S.keyDraft.dirty;
 
 window.addEventListener('beforeunload', (e) => { if (keyDirty()) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', render);
-render();
+render().then(liveLoop);
 
 async function render() {
   Tip.hide();
+  S.typed = false; Live.hold = null;
   if (location.hash !== lastHash) { window.scrollTo(0, 0); lastHash = location.hash; }
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   try {
@@ -249,11 +304,16 @@ function keyTab(exam, body) {
       h('div', {class: 'row spread', style: 'margin-bottom:10px'}, h('div', {}, h('h2', {style: 'display:inline;margin-right:10px'}, '정답과 배점'), summary), saveBtn),
       sheetView, grid));
   draw();
-  poll(grid, async () => {
+  onRemote(grid, async () => {
     const now = (await api('GET', '/api/state')).exams.find((e) => e.id === exam.id);
-    if (!now || keyDirty() || !grid.isConnected || String([now.answers, now.points]) === String([d.answers, d.points])) return;
-    toast('다른 기기에서 저장한 정답을 불러왔습니다.');
-    render();
+    if (!grid.isConnected) return;
+    if (!now) { await softRender(); return; } // 다른 기기에서 이 회차를 지웠다
+    if (keyDirty()) return; // 저장하지 않은 정답이 있으면 그대로 둔다
+    const pick = (e) => JSON.stringify([e.structure, e.title, e.exam_date, e.klass, e.pending]);
+    const keyChanged = String([now.answers, now.points]) !== String([d.answers, d.points]);
+    if (!keyChanged && pick(now) === pick(exam)) return;
+    if (keyChanged) toast('다른 기기에서 저장한 정답을 불러왔습니다.');
+    await softRender();
   });
 }
 
@@ -351,7 +411,7 @@ async function sheetsTab(exam, body) {
         phoneHint(), queue)),
     lists);
   await refresh();
-  poll(lists, refresh);
+  onRemote(lists, refresh);
 }
 
 function nameChip(m) {
@@ -381,7 +441,22 @@ async function reviewView(exam, sheetId, body) {
   const overlay = s('svg', {viewBox: `0 0 ${card.width} ${card.height}`, preserveAspectRatio: 'none'});
   const list = h('div', {class: 'qlist'});
   const [bw, bh] = card.bubble;
-  const set = (q, v) => { final[q] = v; asked.delete(q + 1); draw(); };
+  let touched = false; // 이 화면에서 답이나 학생을 고쳤는가
+  const set = (q, v) => { final[q] = v; asked.delete(q + 1); touched = true; draw(); };
+  Live.hold = () => list.isConnected; // 고치는 중인 화면은 저절로 다시 그리지 않는다
+  onRemote(list, async () => {
+    let now;
+    try { now = await api('GET', `/api/sheets/${sheetId}`); } catch (e) {
+      if (e.status === 404 && list.isConnected) { toast('다른 기기에서 이 카드를 삭제했습니다.'); location.hash = `#/exam/${exam.id}/sheets`; }
+      return;
+    }
+    if (!list.isConnected) return;
+    const changed = now.status !== d.status || now.ai_status !== d.ai_status;
+    if (!changed) return;
+    if (!touched) { Live.hold = null; await softRender(); return; }
+    if (now.status !== d.status) { d.status = now.status; toast('다른 기기에서 이 카드를 확정했습니다.'); }
+    d.ai_status = now.ai_status;
+  });
   const left = h('strong', {});
   const confirmBtn = h('button', {class: 'btn primary grow', onclick: () => doConfirm(false)});
 
@@ -434,7 +509,7 @@ async function reviewView(exam, sheetId, body) {
 
   const confirmedIds = new Set();
   (await api('GET', `/api/exams/${exam.id}/sheets`)).forEach((x) => { if (x.status === 'confirmed' && x.id !== sheetId) confirmedIds.add(x.student_id); });
-  const select = h('select', {onchange: (e) => { studentId = Number(e.target.value) || null; }},
+  const select = h('select', {onchange: (e) => { studentId = Number(e.target.value) || null; touched = true; }},
     h('option', {value: ''}, '학생 선택'),
     S.state.students.filter((x) => (x.active && inKlass(x, exam.klass)) || x.id === studentId).map((x) =>
       h('option', {value: x.id, selected: x.id === studentId}, x.name + (confirmedIds.has(x.id) ? ' (이미 확정됨)' : ''))));
