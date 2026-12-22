@@ -1,0 +1,86 @@
+{
+  "name": "수능 모의평가 답안지 - 1교시 국어영역 (초록, 45문항)",
+  "ref_image": "blank.png",
+  "width": 2248,
+  "height": 1701,
+  "num_questions": 45,
+  "num_choices": 5,
+  "bubble": [
+    19,
+    29
+  ],
+  "blocks": [
+    {
+      "q_start": 1,
+      "q_end": 20,
+      "q_axis": "y",
+      "first": [
+        1278.6,
+        319.7
+      ],
+      "last": [
+        1442.6,
+        1600.3
+      ]
+    },
+    {
+      "q_start": 21,
+      "q_end": 40,
+      "q_axis": "y",
+      "first": [
+        1618.2,
+        320.1
+      ],
+      "last": [
+        1782.2,
+        1600.7
+      ]
+    },
+    {
+      "q_start": 41,
+      "q_end": 45,
+      "q_axis": "y",
+      "first": [
+        1956.1,
+        319.5
+      ],
+      "last": [
+        2120.1,
+        589.1
+      ]
+    }
+  ],
+  "name_grid": {
+    "first": [
+      654.3,
+      487.6
+    ],
+    "last": [
+      1105.3,
+      1161.6
+    ],
+    "syllables": 4,
+    "bubble": [
+      19,
+      25
+    ]
+  },
+  "name_box": [
+    72,
+    277,
+    1057,
+    183
+  ],
+  "ai_box": [
+    1164,
+    190,
+    1005,
+    1454
+  ],
+  "ink_channel": "r",
+  "params": {
+    "t_high": 0.3,
+    "t_low": 0.12,
+    "roi_scale": 0.72
+  }
+}

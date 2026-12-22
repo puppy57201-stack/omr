@@ -1,0 +1,65 @@
+{
+  "name": "샘플 양식 (검증용)",
+  "ref_image": "blank.png",
+  "width": 1800,
+  "height": 1100,
+  "num_questions": 45,
+  "num_choices": 5,
+  "bubble": [
+    22,
+    34
+  ],
+  "blocks": [
+    {
+      "q_start": 1,
+      "q_end": 20,
+      "q_axis": "y",
+      "first": [
+        560,
+        150
+      ],
+      "last": [
+        792,
+        1005
+      ]
+    },
+    {
+      "q_start": 21,
+      "q_end": 40,
+      "q_axis": "y",
+      "first": [
+        1000,
+        150
+      ],
+      "last": [
+        1232,
+        1005
+      ]
+    },
+    {
+      "q_start": 41,
+      "q_end": 45,
+      "q_axis": "y",
+      "first": [
+        1440,
+        150
+      ],
+      "last": [
+        1672,
+        330
+      ]
+    }
+  ],
+  "name_box": [
+    134,
+    154,
+    302,
+    92
+  ],
+  "ink_channel": "r",
+  "params": {
+    "t_high": 0.3,
+    "t_low": 0.12,
+    "roi_scale": 0.72
+  }
+}

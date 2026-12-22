@@ -1,0 +1,7 @@
+# 학생 기록, 접속 번호, 키는 올리지 않는다
+data/
+config.json
+*.mp4
+__pycache__/
+*.pyc
+.claude/

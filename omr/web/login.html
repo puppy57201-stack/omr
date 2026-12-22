@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모의고사 채점 - 접속</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="login">
+  <form class="card" id="form">
+    <h1>모의고사 채점</h1>
+    <p class="muted">PC 화면(설정 탭 또는 검은 창)에 보이는 접속 번호를 입력하세요.</p>
+    <input id="pin" inputmode="numeric" autocomplete="off" placeholder="접속 번호" autofocus>
+    <button class="btn primary" type="submit">접속</button>
+    <p class="error" id="msg" hidden></p>
+  </form>
+</main>
+<script>
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({pin: document.getElementById('pin').value.trim()})});
+  if (r.ok) { location.href = '/'; return; }
+  const d = await r.json().catch(() => ({}));
+  msg.textContent = d.error || '접속하지 못했습니다.';
+  msg.hidden = false;
+});
+</script>
+</body>
+</html>
