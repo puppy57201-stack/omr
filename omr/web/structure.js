@@ -1,14 +1,17 @@
 /* 지문·유형 입력: 이름을 고르고 문항 번호 위를 드래그하면 끝. 놓는 순간 저장된다. */
-const PASSAGES = ['화법', '작문', '언어', '인문', '경제', '과학기술', '독서 기타', '고전시가', '고전소설', '현대시', '현대소설'];
+// 시험지에 나오는 순서. 영역은 화법과 언어 / 독서와 작문 / 문학. '복합'은 두 갈래를 한 지문에서 함께 묻는 것
+const PASSAGES = ['화법과 언어 복합', '화법', '언어', '인문', '경제', '과학기술', '기타', '가나복합', '독서와 작문 복합', '작문',
+  '고전시가', '고전소설', '현대시', '현대소설'];
+const OPTIONAL = ['기타']; // 놓은 뒤 저절로 넘어갈 때 건너뛰는 갈래(필요할 때만 직접 누른다)
 const QTYPES = ['표현법', '내용일치', '보기문제'];
 const ERASE = '';
 const baseName = (name) => name.replace(/\s*\d+$/, ''); // '과학기술 2' -> '과학기술'. 누적에서는 같은 갈래로 합친다(omr/structure.py area)
 
 // 갈래를 알아보는 앞글자. omr/structure.py와 같아야 한다.
-const passageKind = (name) => (/^(독서|인문|경제|과학|기술|사회|예술|철학|법|주제)/.test(name) ? 'read'
-  : /^(고전|현대|문학|수필|극|갈래)/.test(name) ? 'lit' : /^(화법|작문|언어|문법|매체)/.test(name) ? 'talk' : 'etc');
+const passageKind = (name) => (/^(독서|작문|인문|경제|과학|기술|사회|예술|철학|법|주제|기타|가나)/.test(name) ? 'read'
+  : /^(고전|현대|문학|수필|극|갈래)/.test(name) ? 'lit' : /^(화법|언어|문법|매체)/.test(name) ? 'talk' : 'etc');
 const hasType = (name) => passageKind(name) === 'lit'; // 유형은 문학 지문만 나눈다
-const canRepeat = (name) => Boolean(name) && passageKind(name) !== 'talk'; // 한 시험지에 같은 갈래의 지문이 둘일 수 있다
+const canRepeat = (name) => Boolean(name); // 한 번 끈 것이 지문 하나. 같은 갈래를 다른 문항에 또 끌면 지문이 하나 더 생긴다('화법 2')
 
 /* [1,2,3,5] -> "1~3, 5" */
 function rangeText(qs) {
@@ -83,7 +86,7 @@ function structureCard(exam) {
   const typeNames = () => [...new Set([...QTYPES, ...everyExam.flatMap((x) => x.type), ...extraT])].filter(Boolean);
   const qsOf = (key, name) => d[key].flatMap((v, i) => (v === name ? [i + 1] : []));
   const nextPassage = (after) => { // 방금 넣은 갈래의 다음 것. 건너뛴 갈래(이번 시험지에 없는 경제 등)로 되돌아가지 않는다
-    const rest = PASSAGES.filter((n) => n !== '독서 기타' && !d.passage.includes(n));
+    const rest = PASSAGES.filter((n) => !OPTIONAL.includes(n) && !d.passage.includes(n));
     return rest.find((n) => PASSAGES.indexOf(n) > PASSAGES.indexOf(baseName(after || ''))) ?? rest[0];
   };
   // 이미 넣은 갈래를 다른 문항에 또 끌면 새 지문('과학기술 2'), 겹치게 끌면 그 지문의 범위를 고친다
@@ -123,7 +126,7 @@ function structureCard(exam) {
   const brush = (name, on, label, pick, kind) => h('button', {class: `brush ${kind || ''}${on ? ' on' : ''}`, 'aria-pressed': on, onclick: pick}, name || '✕',
     h('small', {}, label || '–'));
   const adder = (what, add) => h('button', {class: 'brush add', onclick: () => {
-    const name = (prompt(`추가할 ${what} 이름 (예: ${what === '지문' ? '인문 2, 예술, 갈래복합' : '어휘, 추론'})`) || '').trim().slice(0, 20);
+    const name = (prompt(`추가할 ${what} 이름 (예: ${what === '지문' ? '예술, 사회, 갈래복합' : '어휘, 추론'})`) || '').trim().slice(0, 20);
     if (name) { add(name); draw(); }
   }}, '＋ 직접', h('small', {}, '추가'));
 
@@ -297,7 +300,7 @@ function studentMiniCards(rep) {
   const areas = shown(rep.areas), types = shown(rep.types);
   if (!areas.length) return null;
   const order = (x) => (PASSAGES.includes(x.name) ? PASSAGES.indexOf(x.name) : 99);
-  const kinds = [['read', '독서'], ['lit', '문학'], ['talk', '화법·작문·언어'], ['etc', '기타']]
+  const kinds = [['talk', '화법과 언어'], ['read', '독서와 작문'], ['lit', '문학'], ['etc', '기타']]
     .map(([k, label]) => [label, areas.filter((x) => passageKind(x.name) === k).sort((a, b) => order(a) - order(b))]).filter((v) => v[1].length);
   const rate = (v) => (v[1] ? Math.round((1000 * v[0]) / v[1]) / 10 : null);
   const top = Math.max(20, ...[...areas, ...types].flatMap((x) => [...x.mine_rounds.map(rate), ...x.rates]).filter((v) => v != null));

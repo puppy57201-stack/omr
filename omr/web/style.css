@@ -138,7 +138,7 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .brush:focus-visible, .cell:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
 .read { --tint: var(--tint-read); } .lit { --tint: var(--tint-lit); } .talk { --tint: var(--tint-talk); } .etc { --tint: var(--tint-etc); }
 .brush.read, .brush.lit, .brush.talk, .brush.etc { background: var(--tint); }
-.cells { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 6px 0; }
+.cells { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 6px 0; overflow: hidden; } /* 줄 끝에서 긴 갈래 이름이 화면 밖으로 나가지 않게 */
 .cell { font: inherit; position: relative; height: 48px; padding: 4px 2px 0; border: 0; border-radius: 0; background: var(--tint, var(--plane)); color: var(--ink);
   cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; align-items: center; }
 .cell b { font-variant-numeric: tabular-nums; line-height: 1.3; }
