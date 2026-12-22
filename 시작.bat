@@ -3,7 +3,8 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set PYTHONIOENCODING=utf-8
 
-where python >nul 2>nul
+rem Windows에는 파이썬이 없어도 python이라는 이름의 빈 껍데기가 있어서, 실제로 실행해 보고 판단한다
+python -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>nul
 if errorlevel 1 (
   echo 파이썬이 설치되어 있지 않습니다.
   echo https://www.python.org/downloads/ 에서 설치한 뒤 다시 실행하세요.

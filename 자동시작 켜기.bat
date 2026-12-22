@@ -6,7 +6,8 @@ set "OMR_DIR=%~dp0"
 set "OMR_LNK=모의고사 채점.lnk"
 set "OMR_TO=%~1"
 
-where python >nul 2>nul
+rem Windows에는 파이썬이 없어도 python이라는 이름의 빈 껍데기가 있어서, 실제로 실행해 보고 판단한다
+python -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>nul
 if errorlevel 1 (
   echo 파이썬이 아직 설치되어 있지 않습니다.
   echo 먼저 "시작.bat"을 실행해서 프로그램이 켜지는지 확인한 뒤, 이 파일을 다시 실행하세요.
@@ -14,7 +15,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$to = $env:OMR_TO; if (-not $to) { $to = [Environment]::GetFolderPath('Startup') }; $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $to $env:OMR_LNK)); $s.TargetPath = (Join-Path $env:OMR_DIR '시작.bat'); $s.WorkingDirectory = $env:OMR_DIR.TrimEnd('\'); $s.WindowStyle = 7; $s.Description = '모의고사 채점 프로그램'; $s.Save()"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$to = $env:OMR_TO; if (-not $to) { $to = [Environment]::GetFolderPath('Startup') }; $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $to $env:OMR_LNK)); $s.TargetPath = (Join-Path $env:OMR_DIR '시작.bat'); $s.WorkingDirectory = $env:OMR_DIR.TrimEnd('\'); $s.Arguments = '--no-browser'; $s.WindowStyle = 7; $s.Description = '모의고사 채점 프로그램'; $s.Save()"
 if errorlevel 1 (
   echo 설정하지 못했습니다. 이 창의 글을 그대로 알려 주세요.
   pause

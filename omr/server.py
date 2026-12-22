@@ -28,6 +28,13 @@ def lan_ips():
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
             if not info[4][0].startswith("127."):
                 ips.add(info[4][0])
+    except (OSError, UnicodeError):
+        pass
+    try:  # 컴퓨터 이름으로 못 찾을 때: 바깥으로 나가는 길에 쓰는 주소 (실제로 보내지는 않는다)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            if not s.getsockname()[0].startswith(("127.", "0.")):
+                ips.add(s.getsockname()[0])
     except OSError:
         pass
     return sorted(ips)

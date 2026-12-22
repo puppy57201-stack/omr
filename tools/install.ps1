@@ -12,7 +12,7 @@ if (-not (Test-Path (Join-Path $From 'run.py'))) { throw "프로그램 파일을
 New-Item -ItemType Directory -Force $Dir | Out-Null
 $Dir = (Resolve-Path $Dir).Path
 if ($From.TrimEnd('\') -ne $Dir.TrimEnd('\')) {
-  robocopy $From $Dir /E /XD data .git __pycache__ /XF config.json /NFL /NDL /NJH /NJS /NP | Out-Null
+  robocopy $From $Dir /E /XD data .git __pycache__ /XF config.json /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "파일을 복사하지 못했습니다 (robocopy $LASTEXITCODE)" }
 }
 if (-not $NoShortcut) {
